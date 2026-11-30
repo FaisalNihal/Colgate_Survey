@@ -131,6 +131,25 @@ const DEFAULT_SKU_SIZE_RANGES = [
 
 const OUTLET_TYPES = ['Grocery', 'Pharmacy', 'Cosmetics', 'Kiosk', 'Supermarket'];
 
+const TOWN_LIST = [
+  'Halishahar',
+  'Potenga',
+  'Bahaddarhat',
+  'Basabo',
+  'Gulshan',
+  'Uttara',
+  'Dhania',
+  'Jatrabari',
+  'Chawkbazar',
+  'Chawkbazar WS',
+  'Mohammadpur',
+  'Dhanmondi',
+  'Mirpur',
+  'Pallabi'
+];
+
+const CHANNEL_TYPES = ['ROB', 'DCC'];
+
 const SAMPLE_PREVIEW_ROUTE = [
   { lat: 23.8103, lng: 90.4125, time: '09:15 AM', label: 'Outlet #1 (Preview)' },
   { lat: 23.8113, lng: 90.4135, time: '09:42 AM', label: 'Outlet #2 (Preview)' },
@@ -334,6 +353,8 @@ export default function App() {
     mobile: '',
     address: '',
     type: '',
+    town: '',
+    channel: '',
     lat: '',
     lng: '',
     locationName: '',
@@ -629,6 +650,14 @@ export default function App() {
       showModal('Outlet Type Required', 'Please select an Outlet Type (e.g. Grocery, Pharmacy) from the dropdown.', 'error');
       return;
     }
+    if (!outletData.town) {
+      showModal('Town Required', 'Please select a Town from the dropdown list before continuing.', 'error');
+      return;
+    }
+    if (!outletData.channel) {
+      showModal('Channel Type Required', 'Please select a Channel Type (ROB or DCC) before continuing.', 'error');
+      return;
+    }
 
     setIsOutletSaved(true);
     showModal(
@@ -706,6 +735,8 @@ export default function App() {
         internId: currentUser.username,
         outletName: outletData.name.trim(),
         outletType: outletData.type,
+        town: outletData.town,
+        channel: outletData.channel,
         mobile: outletData.mobile.trim(),
         address: outletData.address.trim(),
         locationName: outletData.locationName || '',
@@ -733,6 +764,8 @@ export default function App() {
         mobile: '',
         address: '',
         type: '',
+        town: '',
+        channel: '',
         lat: '',
         lng: '',
         locationName: '',
@@ -1400,6 +1433,16 @@ const AdminDashboard = ({
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-700">
                             {o.outletType}
                           </span>
+                          {o.town && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700">
+                              {o.town}
+                            </span>
+                          )}
+                          {o.channel && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700">
+                              {o.channel}
+                            </span>
+                          )}
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-50 border border-red-200 text-red-700">
                             {o.internId}
                           </span>
@@ -2716,6 +2759,44 @@ const OutletSection = ({ data, setData, onSave, isSaved, showModal }) => {
           </select>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-bold text-gray-700 mb-1">
+              Town <span className="text-red-600">*</span>
+            </label>
+            <select
+              value={data.town}
+              onChange={(e) => setData({ ...data, town: e.target.value })}
+              className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold bg-gray-50 focus:bg-white focus:ring-2 focus:ring-red-500"
+            >
+              <option value="">-- Select Town --</option>
+              {TOWN_LIST.map((townName) => (
+                <option key={townName} value={townName}>
+                  {townName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-gray-700 mb-1">
+              Channel Type <span className="text-red-600">*</span>
+            </label>
+            <select
+              value={data.channel}
+              onChange={(e) => setData({ ...data, channel: e.target.value })}
+              className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold bg-gray-50 focus:bg-white focus:ring-2 focus:ring-red-500"
+            >
+              <option value="">-- Select Channel --</option>
+              {CHANNEL_TYPES.map((ch) => (
+                <option key={ch} value={ch}>
+                  {ch}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         <div>
           <label className="block text-xs font-bold text-gray-700 mb-1">
             Outlet Address <span className="text-red-600">*</span>
@@ -3190,6 +3271,16 @@ const CoveredOutletsSection = ({ internId, localRecords }) => {
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
                     {item.outletType}
                   </span>
+                  {item.town && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                      {item.town}
+                    </span>
+                  )}
+                  {item.channel && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {item.channel}
+                    </span>
+                  )}
                 </div>
                 {item.locationName && (
                   <p className="text-[11px] font-bold text-red-700 flex items-center gap-1">
