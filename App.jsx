@@ -145,7 +145,9 @@ const TOWN_LIST = [
   'Mohammadpur',
   'Dhanmondi',
   'Mirpur',
-  'Pallabi'
+  'Pallabi',
+  'Cumilla Sadar',
+  'Kotowali'
 ];
 
 const CHANNEL_TYPES = ['ROB', 'DCC'];
