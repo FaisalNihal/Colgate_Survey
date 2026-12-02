@@ -129,7 +129,7 @@ const DEFAULT_SKU_SIZE_RANGES = [
   '350 gm+'
 ];
 
-const OUTLET_TYPES = ['Grocery', 'Pharmacy', 'Cosmetics', 'Kiosk', 'Supermarket'];
+const OUTLET_TYPES = ['Grocery', 'Pharmacy', 'Cosmetics', 'Wholeseller', 'Supermarket'];
 
 const TOWN_LIST = [
   'Halishahar',
