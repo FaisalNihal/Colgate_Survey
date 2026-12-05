@@ -29,7 +29,9 @@ import {
   Search,
   RotateCcw,
   UploadCloud,
-  Navigation
+  Navigation,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
 
 // ============================================================================
@@ -211,6 +213,7 @@ const computeTotalRouteKm = (points) => {
   return total;
 };
 
+// Free OpenStreetMap Nominatim reverse geocoder -> formats area & city like "Mirpur, Dhaka"
 const fetchLocationNameFromCoords = async (lat, lng) => {
   try {
     const response = await fetch(
@@ -324,6 +327,8 @@ export default function App() {
   const [passwordInput, setPasswordInput] = useState('');
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginUsers, setLoginUsers] = useState(FALLBACK_USERS);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
 
   const [activeTab, setActiveTab] = useState('outlet');
   const [adminTab, setAdminTab] = useState('dashboard');
@@ -518,6 +523,38 @@ export default function App() {
     fetchCatalogFromSheet();
   }, []);
 
+  // Load active users from Google Sheet for the login name dropdown
+  useEffect(() => {
+    if (currentUser || !GOOGLE_SCRIPT_URL) return;
+    let cancelled = false;
+    setIsLoadingUsers(true);
+
+    fetch(`${GOOGLE_SCRIPT_URL}?type=admin_data`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (cancelled) return;
+        if (Array.isArray(json.users) && json.users.length > 0) {
+          const activeUsers = json.users.filter(
+            (u) =>
+              u.username &&
+              String(u.status || 'Active').trim().toLowerCase() === 'active'
+          );
+          if (activeUsers.length > 0) {
+            setLoginUsers(activeUsers);
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoadingUsers(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  // Periodic GPS breadcrumb logging every 10 minutes for interns
   useEffect(() => {
     if (!currentUser || currentUser.userType === 'admin' || !GOOGLE_SCRIPT_URL) return;
 
@@ -790,11 +827,16 @@ export default function App() {
   // VIEW A: UNIFIED LOGIN PORTAL (Intern Login & Admin Login)
   // ==========================================================================
   if (!currentUser) {
+    const roleFilteredUsers = loginUsers.filter((u) => {
+      const isAdmin = String(u.userType || '').trim().toLowerCase() === 'admin';
+      return loginRole === 'admin' ? isAdmin : !isAdmin;
+    });
+
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-red-50 via-white to-red-100/50 p-4">
         <form onSubmit={handleLogin} className="bg-white p-8 rounded-3xl shadow-2xl border border-red-100 w-full max-w-md relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-2.5 bg-gradient-to-r from-red-600 via-red-500 to-rose-600" />
-          
+
           <div className="flex flex-col items-center justify-center mb-6">
             <div className="w-16 h-16 bg-red-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-red-500/30 mb-3">
               <span className="text-2xl font-black tracking-tighter">CP</span>
@@ -808,6 +850,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 setLoginRole('intern');
+                setUsernameInput('');
                 setLoginError('');
               }}
               className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
@@ -816,12 +859,13 @@ export default function App() {
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              Intern Login
+              User Login
             </button>
             <button
               type="button"
               onClick={() => {
                 setLoginRole('admin');
+                setUsernameInput('');
                 setLoginError('');
               }}
               className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
@@ -840,20 +884,37 @@ export default function App() {
               <span>{loginError}</span>
             </div>
           )}
-          
+
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
-                {loginRole === 'admin' ? 'Admin Username' : 'Intern Username'}
+                {loginRole === 'admin' ? 'Select Admin Name' : 'Select Your Name'}
               </label>
-              <input
+              <select
                 required
-                type="text"
                 value={usernameInput}
                 onChange={(e) => setUsernameInput(e.target.value)}
-                className="w-full border-gray-200 rounded-xl shadow-sm focus:border-red-600 focus:ring-red-600 p-3 text-sm font-semibold border bg-gray-50/50"
-                placeholder={loginRole === 'admin' ? 'Enter admin username' : 'e.g. USR-001'}
-              />
+                disabled={isLoadingUsers && roleFilteredUsers.length === 0}
+                className="w-full border-gray-200 rounded-xl shadow-sm focus:border-red-600 focus:ring-red-600 p-3 text-sm font-semibold border bg-gray-50/50 text-gray-900"
+              >
+                <option value="">
+                  {isLoadingUsers
+                    ? 'Loading user list...'
+                    : loginRole === 'admin'
+                    ? '-- Select Admin --'
+                    : '-- Select Your Name --'}
+                </option>
+                {roleFilteredUsers.map((u) => {
+                  const hasDistinctName =
+                    u.fullName &&
+                    u.fullName.trim().toLowerCase() !== u.username.trim().toLowerCase();
+                  return (
+                    <option key={u.username} value={u.username}>
+                      {hasDistinctName ? `${u.fullName} (${u.username})` : u.username}
+                    </option>
+                  );
+                })}
+              </select>
             </div>
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">Password</label>
@@ -881,7 +942,7 @@ export default function App() {
                 ? 'Signing In...'
                 : loginRole === 'admin'
                 ? 'Sign In as Admin'
-                : 'Sign In as Intern'}
+                : 'Sign In as User'}
             </button>
           </div>
         </form>
@@ -941,7 +1002,7 @@ export default function App() {
             </p>
           </div>
         </div>
-        
+
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveTab('map')}
@@ -969,21 +1030,21 @@ export default function App() {
 
       <main className="flex-1 overflow-y-auto p-4 space-y-6">
         {activeTab === 'outlet' && (
-          <OutletSection 
-            data={outletData} 
-            setData={setOutletData} 
-            onSave={handleSaveOutlet} 
+          <OutletSection
+            data={outletData}
+            setData={setOutletData}
+            onSave={handleSaveOutlet}
             isSaved={isOutletSaved}
             showModal={showModal}
           />
         )}
 
         {activeTab === 'toothpaste' && (
-          <ProductSection 
+          <ProductSection
             category="toothpaste"
-            title="Toothpaste" 
-            data={toothpasteData} 
-            setData={setToothpasteData} 
+            title="Toothpaste"
+            data={toothpasteData}
+            setData={setToothpasteData}
             hasSKU={true}
             hasQty={true}
             catalog={surveyCatalog}
@@ -992,11 +1053,11 @@ export default function App() {
         )}
 
         {activeTab === 'toothbrush' && (
-          <ProductSection 
+          <ProductSection
             category="toothbrush"
-            title="Toothbrush" 
-            data={toothbrushData} 
-            setData={setToothbrushData} 
+            title="Toothbrush"
+            data={toothbrushData}
+            setData={setToothbrushData}
             hasSKU={false}
             hasQty={false}
             catalog={surveyCatalog}
@@ -1005,11 +1066,11 @@ export default function App() {
         )}
 
         {activeTab === 'mouthwash' && (
-          <ProductSection 
+          <ProductSection
             category="mouthwash"
-            title="Mouthwash" 
-            data={mouthwashData} 
-            setData={setMouthwashData} 
+            title="Mouthwash"
+            data={mouthwashData}
+            setData={setMouthwashData}
             hasSKU={false}
             hasQty={false}
             catalog={surveyCatalog}
@@ -1101,12 +1162,12 @@ export default function App() {
         })}
       </nav>
 
-      <Modal 
-        isOpen={modal.isOpen} 
-        title={modal.title} 
-        message={modal.message} 
-        type={modal.type} 
-        onClose={() => setModal({ ...modal, isOpen: false })} 
+      <Modal
+        isOpen={modal.isOpen}
+        title={modal.title}
+        message={modal.message}
+        type={modal.type}
+        onClose={() => setModal({ ...modal, isOpen: false })}
       />
     </div>
   );
@@ -1449,9 +1510,7 @@ const AdminDashboard = ({
                             {o.internId}
                           </span>
                         </div>
-                        {o.address && (
-                          <p className="text-[11px] text-gray-600">{o.address}</p>
-                        )}
+                        {o.address && <p className="text-[11px] text-gray-600">{o.address}</p>}
                         {o.locationName && (
                           <p className="text-[11px] font-semibold text-red-700 flex items-center gap-1">
                             <MapPin className="w-3 h-3 shrink-0" />
@@ -1542,7 +1601,7 @@ const AdminDashboard = ({
                   <Users className="w-5 h-5 text-red-600" /> Users Sheet ({usersList.length})
                 </h2>
                 <p className="text-xs text-gray-500">
-                  Manage usernames, roles (<code>admin</code> / <code>intern</code>), and passwords directly in your Google Sheet's <strong>Users</strong> tab.
+                  Manage usernames, roles (<code>admin</code> / <code>intern</code>), and passwords directly in your Google Sheet&apos;s <strong>Users</strong> tab.
                 </p>
               </div>
             </div>
@@ -1569,7 +1628,6 @@ const AdminDashboard = ({
           </div>
         )}
 
-        {/* TAB 4: MASTER CATALOG & SKU RANGES */}
         {adminTab === 'catalog' && (
           <AdminCatalogManager
             catalog={catalog}
@@ -1822,7 +1880,7 @@ const AdminCatalogManager = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-black text-gray-900 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-red-600" /> Manage Companies, Brands & SKUs
+              <Layers className="w-5 h-5 text-red-600" /> Manage Companies, Brands &amp; SKUs
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
               Changes made here automatically update the intern survey dropdowns.
@@ -1998,7 +2056,7 @@ const AdminCatalogManager = ({
         className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3"
       >
         <h3 className="text-xs font-black uppercase tracking-wider text-red-700 flex items-center gap-1.5">
-          <Plus className="w-4 h-4" /> Add New Company & Brands
+          <Plus className="w-4 h-4" /> Add New Company &amp; Brands
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <input
@@ -2027,7 +2085,7 @@ const AdminCatalogManager = ({
       <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-black uppercase tracking-wider text-gray-800">
-            All Companies & Brands ({filteredCompanies.length} of {Object.keys(unifiedCompanies).length})
+            All Companies &amp; Brands ({filteredCompanies.length} of {Object.keys(unifiedCompanies).length})
           </h3>
           <div className="relative w-full sm:w-64">
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
@@ -2244,16 +2302,61 @@ const OutletSection = ({ data, setData, onSave, isSaved, showModal }) => {
   const [gpsStatus, setGpsStatus] = useState(() => (data.lat && data.lng ? 'active' : 'idle'));
   const [gpsErrorMsg, setGpsErrorMsg] = useState('');
   const [isRunningOcr, setIsRunningOcr] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [zoomRange, setZoomRange] = useState({ min: 1, max: 4, step: 0.1, isHardware: false });
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const pinchStartDistRef = useRef(null);
+  const pinchStartZoomRef = useRef(1);
 
   const stopCameraStream = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
+    setZoomLevel(1);
+    setZoomRange({ min: 1, max: 4, step: 0.1, isHardware: false });
     setCameraActive(false);
+  };
+
+  const applyCameraZoom = (targetZoom) => {
+    const clamped = Math.min(
+      zoomRange.max,
+      Math.max(zoomRange.min, Math.round(targetZoom * 10) / 10)
+    );
+    setZoomLevel(clamped);
+
+    if (zoomRange.isHardware && streamRef.current) {
+      const track = streamRef.current.getVideoTracks()[0];
+      if (track && typeof track.applyConstraints === 'function') {
+        track.applyConstraints({ advanced: [{ zoom: clamped }] }).catch(() => {});
+      }
+    }
+  };
+
+  const handleCameraTouchStart = (e) => {
+    if (e.touches && e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDistRef.current = Math.hypot(dx, dy);
+      pinchStartZoomRef.current = zoomLevel;
+    }
+  };
+
+  const handleCameraTouchMove = (e) => {
+    if (e.touches && e.touches.length === 2 && pinchStartDistRef.current) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const currentDist = Math.hypot(dx, dy);
+      const scaleFactor = currentDist / pinchStartDistRef.current;
+      applyCameraZoom(pinchStartZoomRef.current * scaleFactor);
+    }
+  };
+
+  const handleCameraTouchEnd = () => {
+    pinchStartDistRef.current = null;
   };
 
   useEffect(() => {
@@ -2377,6 +2480,22 @@ const OutletSection = ({ data, setData, onSave, isSaved, showModal }) => {
       });
 
       streamRef.current = stream;
+
+      // Detect native hardware camera zoom support, or fall back to smooth digital zoom
+      const track = stream.getVideoTracks()[0];
+      const capabilities =
+        track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+      if (capabilities && capabilities.zoom) {
+        const minZ = capabilities.zoom.min || 1;
+        const maxZ = Math.min(capabilities.zoom.max || 5, 8);
+        const stepZ = capabilities.zoom.step || 0.1;
+        setZoomRange({ min: minZ, max: maxZ, step: stepZ, isHardware: true });
+        setZoomLevel(minZ);
+      } else {
+        setZoomRange({ min: 1, max: 4, step: 0.1, isHardware: false });
+        setZoomLevel(1);
+      }
+
       setCameraActive(true);
 
       setTimeout(() => {
@@ -2460,7 +2579,17 @@ const OutletSection = ({ data, setData, onSave, isSaved, showModal }) => {
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // If using digital zoom fallback, crop the centered zoomed area to match the live preview
+    if (!zoomRange.isHardware && zoomLevel > 1) {
+      const sourceW = video.videoWidth / zoomLevel;
+      const sourceH = video.videoHeight / zoomLevel;
+      const sourceX = (video.videoWidth - sourceW) / 2;
+      const sourceY = (video.videoHeight - sourceH) / 2;
+      ctx.drawImage(video, sourceX, sourceY, sourceW, sourceH, 0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
 
     const compressedUrl = canvas.toDataURL('image/jpeg', 0.65);
     const capturedTime = new Date().toLocaleString('en-US', {
@@ -2546,13 +2675,23 @@ const OutletSection = ({ data, setData, onSave, isSaved, showModal }) => {
 
         {cameraActive ? (
           <div className="space-y-3">
-            <div className="relative rounded-2xl overflow-hidden bg-black aspect-[4/3] border-2 border-red-500">
+            <div
+              className="relative rounded-2xl overflow-hidden bg-black aspect-[4/3] border-2 border-red-500 touch-none"
+              onTouchStart={handleCameraTouchStart}
+              onTouchMove={handleCameraTouchMove}
+              onTouchEnd={handleCameraTouchEnd}
+            >
               <video
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                className="w-full h-full object-cover"
+                style={
+                  !zoomRange.isHardware
+                    ? { transform: `scale(${zoomLevel})`, transformOrigin: 'center center' }
+                    : undefined
+                }
+                className="w-full h-full object-cover transition-transform duration-75"
               />
               <div className="absolute top-2.5 left-2.5 bg-black/70 text-white text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -2560,6 +2699,53 @@ const OutletSection = ({ data, setData, onSave, isSaved, showModal }) => {
                   GPS ON {data.locationName ? `• ${data.locationName}` : `(${data.lat}, ${data.lng})`}
                 </span>
               </div>
+              <div className="absolute top-2.5 right-2.5 bg-black/70 text-white text-[11px] font-black px-2.5 py-1 rounded-full">
+                {zoomLevel.toFixed(1)}x
+              </div>
+            </div>
+
+            {/* Camera Zoom In / Zoom Out Controls */}
+            <div className="flex items-center gap-2 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2">
+              <button
+                type="button"
+                onClick={() => applyCameraZoom(zoomLevel - 0.5)}
+                disabled={zoomLevel <= zoomRange.min}
+                className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 disabled:opacity-40"
+                title="Zoom Out"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+
+              <input
+                type="range"
+                min={zoomRange.min}
+                max={zoomRange.max}
+                step={zoomRange.step}
+                value={zoomLevel}
+                onChange={(e) => applyCameraZoom(parseFloat(e.target.value))}
+                className="flex-1 accent-red-600 cursor-pointer"
+                aria-label="Camera Zoom"
+              />
+
+              <button
+                type="button"
+                onClick={() => applyCameraZoom(zoomLevel + 0.5)}
+                disabled={zoomLevel >= zoomRange.max}
+                className="p-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 disabled:opacity-40"
+                title="Zoom In"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+
+              {zoomLevel > zoomRange.min && (
+                <button
+                  type="button"
+                  onClick={() => applyCameraZoom(zoomRange.min)}
+                  className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-1.5 rounded-lg shrink-0"
+                >
+                  1x
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -2643,7 +2829,7 @@ const OutletSection = ({ data, setData, onSave, isSaved, showModal }) => {
       <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-black text-gray-900 flex items-center gap-2">
-            <Compass className="w-4 h-4 text-red-600" /> 2. GPS & Timestamp Data
+            <Compass className="w-4 h-4 text-red-600" /> 2. GPS &amp; Timestamp Data
           </h2>
           <button
             type="button"
@@ -2963,7 +3149,7 @@ const ProductSection = ({ category, title, data, setData, hasSKU, hasQty, catalo
                       {comp}
                     </option>
                   ))}
-                  <option value="__OTHER__">Other (Write Company & Brand Manually)</option>
+                  <option value="__OTHER__">Other (Write Company &amp; Brand Manually)</option>
                 </select>
               </div>
 
@@ -3451,7 +3637,7 @@ const MapSection = ({ internId, localRecords }) => {
     const map = L.map(mapContainerRef.current, { zoomControl: true }).setView([23.8103, 90.4125], 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '© OpenStreetMap contributors'
+      attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
     mapInstanceRef.current = map;
@@ -3522,7 +3708,7 @@ const MapSection = ({ internId, localRecords }) => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-black text-gray-900 flex items-center gap-2">
-              <MapIcon className="w-4 h-4 text-red-600" /> Daily Route & Territory Circle
+              <MapIcon className="w-4 h-4 text-red-600" /> Daily Route &amp; Territory Circle
             </h2>
             <p className="text-[11px] text-gray-500">
               Tracking <strong>{internId}</strong> • Free OpenStreetMap (No API Key)
